@@ -14,9 +14,15 @@ import android.widget.FrameLayout;
 import android.view.View;
 import android.widget.Toast;
 import java.io.*;
+import android.widget.LinearLayout;
+import com.google.android.gms.ads.*;
+import com.google.android.ump.*;
 
 public class MainActivity extends Activity {
  private WebView web;
+ private AdView banner;
+ private boolean adsStarted;
+ private LinearLayout screen;
  private FrameLayout root;
  private TextToSpeech tts;
  private boolean voiceReady=false;
@@ -25,7 +31,8 @@ public class MainActivity extends Activity {
  private File pendingPdf;
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
-  root=new FrameLayout(this);setContentView(root);
+  screen=new LinearLayout(this);screen.setOrientation(LinearLayout.VERTICAL);setContentView(screen);
+  root=new FrameLayout(this);screen.addView(root,new LinearLayout.LayoutParams(-1,0,1));
   web = new WebView(this); root.addView(web,new FrameLayout.LayoutParams(-1,-1));
   tts=new TextToSpeech(this,status->{
    voiceReady=status==TextToSpeech.SUCCESS;
@@ -50,6 +57,20 @@ public class MainActivity extends Activity {
    }
   });
   web.loadUrl("file:///android_asset/index.html");
+  ConsentInformation consent=UserMessagingPlatform.getConsentInformation(this);
+  consent.requestConsentInfoUpdate(this,new ConsentRequestParameters.Builder().build(),()->{
+   UserMessagingPlatform.loadAndShowConsentFormIfRequired(this,error->{if(consent.canRequestAds())startAds();});
+  },error->{if(consent.canRequestAds())startAds();});
+ }
+ private void startAds(){
+  if(adsStarted||isFinishing()||isDestroyed())return;adsStarted=true;
+  MobileAds.initialize(this,status->runOnUiThread(()->{
+   if(isFinishing()||isDestroyed())return;
+   banner=new AdView(this);banner.setAdUnitId("ca-app-pub-7687605449802442/6579821293");
+   int width=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density);
+   banner.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this,width));
+   screen.addView(banner,new LinearLayout.LayoutParams(-1,-2));banner.loadAd(new AdRequest.Builder().build());
+  }));
  }
  private void speakNative(String text,String code){
   if(text==null||text.trim().isEmpty())return;
@@ -60,7 +81,7 @@ public class MainActivity extends Activity {
   if(result==TextToSpeech.LANG_MISSING_DATA||result==TextToSpeech.LANG_NOT_SUPPORTED){message("Vwa lang sa a pa enstale sou telefòn nan.");return;}
   tts.setSpeechRate(0.88f);tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"onlangage-lesson");
  }
- @Override protected void onDestroy(){if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
+ @Override protected void onDestroy(){if(banner!=null)banner.destroy();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
  private void message(String s){ Toast.makeText(this,s,Toast.LENGTH_LONG).show(); }
  private void generatePdf(String html, boolean share) {
   if(html==null || html.trim().isEmpty()){message("Certificat indisponible");return;}
