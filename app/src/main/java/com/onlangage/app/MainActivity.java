@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
   if(adsStarted||isFinishing()||isDestroyed())return;adsStarted=true;
   MobileAds.initialize(this,status->runOnUiThread(()->{
    if(isFinishing()||isDestroyed())return;
-   banner=new AdView(this);banner.setAdUnitId("ca-app-pub-3940256099942544/9214589741");
+ banner=new AdView(this);banner.setAdUnitId("ca-app-pub-7687605449802442/6579821293");
    int width=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density);
    banner.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this,width));
    screen.addView(banner,new LinearLayout.LayoutParams(-1,-2));banner.loadAd(new AdRequest.Builder().build());
