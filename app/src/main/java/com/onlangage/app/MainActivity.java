@@ -133,28 +133,35 @@ public class MainActivity extends Activity {
  private void message(String s){ Toast.makeText(this,s,Toast.LENGTH_LONG).show(); }
  private void generatePdf(String html, boolean share) {
   if(html==null || html.trim().isEmpty()){message("Certificat indisponible");return;}
+  // Render a full A4 CSS viewport at the device's actual pixel density.
+  final float density=getResources().getDisplayMetrics().density;
+  final int renderWidth=(int)Math.ceil(297.0*96.0/25.4*density);
+  final int renderHeight=(int)Math.ceil(210.0*96.0/25.4*density);
   WebView printer = new WebView(this);
   printer.getSettings().setDefaultTextEncodingName("UTF-8");
   printer.getSettings().setJavaScriptEnabled(false);
+  printer.getSettings().setUseWideViewPort(true);
+  printer.getSettings().setLoadWithOverviewMode(false);
+  printer.getSettings().setTextZoom(100);
   printer.setWebViewClient(new WebViewClient(){
    boolean started=false;
    @Override public void onPageFinished(WebView v,String url){
     if(started)return; started=true;
     printer.postDelayed(()->{
-     printer.measure(View.MeasureSpec.makeMeasureSpec(1122,View.MeasureSpec.EXACTLY),
-                     View.MeasureSpec.makeMeasureSpec(794,View.MeasureSpec.EXACTLY));
-     printer.layout(0,0,1122,794);
+     printer.measure(View.MeasureSpec.makeMeasureSpec(renderWidth,View.MeasureSpec.EXACTLY),
+                     View.MeasureSpec.makeMeasureSpec(renderHeight,View.MeasureSpec.EXACTLY));
+     printer.layout(0,0,renderWidth,renderHeight);
+     printer.scrollTo(0,0);
      printer.invalidate();
-     printer.postDelayed(()->writePdf(printer,share),350);
+     printer.postDelayed(()->writePdf(printer,share),500);
     },650);
    }
   });
-  // A print WebView needs a measured layout to avoid clipped or blank PDF pages.
-  FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(1122,794);
+  FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(renderWidth,renderHeight);
   printer.setAlpha(0.01f);
   root.addView(printer,lp);
-  String printCss="<style>@page{size:A4 landscape;margin:0}html,body{margin:0!important;padding:0!important;overflow:hidden!important;width:297mm!important;height:210mm!important}.sheet{margin:0!important;transform:none!important;box-shadow:none!important;page-break-inside:avoid!important}</style>";
-  String printHtml=html.contains("</head>")?html.replace("</head>",printCss+"</head>"):html;
+  String printCss="<style>@page{size:A4 landscape;margin:0}html,body{margin:0!important;padding:0!important;overflow:hidden!important;width:297mm!important;height:210mm!important;-webkit-text-size-adjust:none!important;background:white!important}.sheet{width:297mm!important;height:210mm!important;box-sizing:border-box!important;margin:0!important;transform:none!important;box-shadow:none!important;page-break-inside:avoid!important}.screenbuttons{display:none!important}</style>";
+  String printHtml=html.contains("</head>")?html.replace("</head>",printCss+"</head>"):printCss+html;
   printer.loadDataWithBaseURL("https://on-langage.local/",printHtml,"text/html","UTF-8",null);
  }
  private void writePdf(WebView printer, boolean share){
