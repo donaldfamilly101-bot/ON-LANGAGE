@@ -10,8 +10,8 @@ android {
         applicationId 'com.onlangage.app'
         minSdk 24
         targetSdk 36
-        versionCode 40
-        versionName '40.0'
+        versionCode 41
+        versionName '41.0'
     }
 
     signingConfigs {
@@ -39,4 +39,6 @@ android {
 }
 dependencies {
     implementation 'androidx.core:core:1.13.1'
+    implementation 'com.google.android.gms:play-services-ads:24.9.0'
+    implementation 'com.google.android.ump:user-messaging-platform:3.2.0'
 }
