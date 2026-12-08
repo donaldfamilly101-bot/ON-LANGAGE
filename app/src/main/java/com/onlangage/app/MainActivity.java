@@ -21,6 +21,13 @@ import com.google.android.ump.*;
 public class MainActivity extends Activity {
  private WebView web;
  private AdView banner;
+ private com.google.android.gms.ads.appopen.AppOpenAd openAd;
+ private com.google.android.gms.ads.interstitial.InterstitialAd interAd;
+ private com.google.android.gms.ads.rewarded.RewardedAd rewardAd;
+ private boolean fullAdShowing, resumed, openShown;
+ private int navigationCount;
+ private boolean alternateBanner;
+ private long lastFullAd=android.os.SystemClock.elapsedRealtime();
  private boolean adsStarted;
  private LinearLayout screen;
  private FrameLayout root;
@@ -70,7 +77,48 @@ public class MainActivity extends Activity {
    int width=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density);
    banner.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this,width));
    screen.addView(banner,new LinearLayout.LayoutParams(-1,-2));banner.loadAd(new AdRequest.Builder().build());
+   loadOpen();loadInterstitial();loadRewarded();
   }));
+ }
+ private void loadOpen(){
+  com.google.android.gms.ads.appopen.AppOpenAd.load(this,"ca-app-pub-7687605449802442/6579821293",new AdRequest.Builder().build(),new com.google.android.gms.ads.appopen.AppOpenAd.AppOpenAdLoadCallback(){
+   @Override public void onAdLoaded(com.google.android.gms.ads.appopen.AppOpenAd ad){openAd=ad;}
+  });
+ }
+ @Override protected void onResume(){super.onResume();resumed=true;
+  if(openAd!=null&&!openShown&&!fullAdShowing&&!isFinishing()){
+   com.google.android.gms.ads.appopen.AppOpenAd ad=openAd;openAd=null;openShown=true;fullAdShowing=true;ad.setFullScreenContentCallback(fullCallback());ad.show(this);
+  }
+ }
+ @Override protected void onPause(){resumed=false;super.onPause();}
+ private FullScreenContentCallback fullCallback(){return new FullScreenContentCallback(){
+  @Override public void onAdDismissedFullScreenContent(){fullAdShowing=false;lastFullAd=android.os.SystemClock.elapsedRealtime();}
+  @Override public void onAdFailedToShowFullScreenContent(AdError error){fullAdShowing=false;}
+ };}
+ private void loadInterstitial(){
+  com.google.android.gms.ads.interstitial.InterstitialAd.load(this,"ca-app-pub-7687605449802442/8562327664",new AdRequest.Builder().build(),new com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback(){
+   @Override public void onAdLoaded(com.google.android.gms.ads.interstitial.InterstitialAd ad){interAd=ad;}
+  });
+ }
+ private void maybeInterstitial(){
+  if(!resumed||fullAdShowing||isFinishing()||interAd==null||android.os.SystemClock.elapsedRealtime()-lastFullAd<180000)return;
+  com.google.android.gms.ads.interstitial.InterstitialAd ad=interAd;interAd=null;fullAdShowing=true;ad.setFullScreenContentCallback(fullCallback());ad.show(this);loadInterstitial();
+ }
+ private void loadRewarded(){
+  com.google.android.gms.ads.rewarded.RewardedAd.load(this,"ca-app-pub-7687605449802442/7972794011",new AdRequest.Builder().build(),new com.google.android.gms.ads.rewarded.RewardedAdLoadCallback(){
+   @Override public void onAdLoaded(com.google.android.gms.ads.rewarded.RewardedAd ad){rewardAd=ad;}
+  });
+ }
+ private void showRewardedAd(){
+  if(!resumed||fullAdShowing||isFinishing()||rewardAd==null){message("Piblisite poko disponib");return;}
+  com.google.android.gms.ads.rewarded.RewardedAd ad=rewardAd;rewardAd=null;fullAdShowing=true;ad.setFullScreenContentCallback(fullCallback());ad.show(this,reward->web.evaluateJavascript("if(window.onRewardEarned)window.onRewardEarned()",null));loadRewarded();
+ }
+ private void switchBanner(){
+  if(banner==null||!resumed||isFinishing())return;
+  screen.removeView(banner);banner.destroy();alternateBanner=!alternateBanner;
+  banner=new AdView(this);banner.setAdUnitId(alternateBanner?"ca-app-pub-7687605449802442/1069942928":"ca-app-pub-7687605449802442/9659786919");
+  int width=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density);
+  banner.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this,width));screen.addView(banner,new LinearLayout.LayoutParams(-1,-2));banner.loadAd(new AdRequest.Builder().build());
  }
  private void speakNative(String text,String code){
   if(text==null||text.trim().isEmpty())return;
