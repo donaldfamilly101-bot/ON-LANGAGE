@@ -1,26 +1,43 @@
 name: ON-LANGAGE Android Build
+
 on:
   workflow_dispatch:
   push:
     branches: [main]
+
 jobs:
   android:
     runs-on: ubuntu-24.04
+
     steps:
       - uses: actions/checkout@v4
+
+      - name: Apply ON-LANGAGE V42 logo
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s ON_LANGAGE_V42_LOGO_PATCH.zip
+          unzip -o ON_LANGAGE_V42_LOGO_PATCH.zip
+          test -s app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          grep -F 'versionCode 42' app/build.gradle
+          grep -F '@mipmap/ic_launcher' app/src/main/AndroidManifest.xml
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+
       - name: Check application files
         run: |
           test -s app/src/main/assets/index.html
           test -s app/src/main/AndroidManifest.xml
           test -s app/src/main/java/com/onlangage/app/MainActivity.java
           echo "bbc8b980a77654430a3c574996a3ce4af3fa7a0d4dddbafd25d52207d0f00909 app/src/main/assets/index.html" | sha256sum -c -
+
       - name: Install Android SDK 36
         shell: bash
         run: |
@@ -29,6 +46,7 @@ jobs:
           test -x "$SDK"
           yes | "$SDK" --licenses >/dev/null || true
           "$SDK" --install 'platforms;android-36' 'build-tools;36.0.0'
+
       - name: Build and verify signed release
         env:
           KEYSTORE_B64: ${{ secrets.ON_KEYSTORE_BASE64 }}
@@ -47,10 +65,21 @@ jobs:
           test -s app/build/outputs/bundle/release/app-release.aab
           jarsigner -verify app/build/outputs/bundle/release/app-release.aab | tee "$RUNNER_TEMP/signature.txt"
           grep -F 'jar verified' "$RUNNER_TEMP/signature.txt"
+
+      - name: Verify APK logo and version
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-info.txt"
+          grep -F "versionCode='42'" "$RUNNER_TEMP/apk-info.txt"
+          grep -E "application-icon-[0-9]+:" "$RUNNER_TEMP/apk-info.txt"
+
       - name: Save Android outputs
         uses: actions/upload-artifact@v4
         with:
-          name: ON-LANGAGE-APK-AAB
+          name: ON-LANGAGE-V42-LOGO-APK-AAB
           if-no-files-found: error
           path: |
             app/build/outputs/apk/debug/*.apk
