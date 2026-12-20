@@ -1,0 +1,81 @@
+name: ON-LANGAGE V46 Logo Final
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Extract exact V45 source and apply V46 icon patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "2e05de308b5e40b3350ca2d9c083ce7adcca93bce74a890ef21f7528b218d0f0  ON-LANGAGE-V46-PATCH-LOGO.zip" | sha256sum -c -
+          echo "38c23109b213ccf2cf31ec7662f90fe638660523a595a5631699fa4bc5b6237e  ON_LANGAGE_ZIP_42_FINAL_SIGNATURE_PRO.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/onlangage"
+          unzip -q ON_LANGAGE_ZIP_42_FINAL_SIGNATURE_PRO.zip -d "$RUNNER_TEMP/onlangage"
+          unzip -o ON-LANGAGE-V46-PATCH-LOGO.zip -d "$RUNNER_TEMP/onlangage"
+          cd "$RUNNER_TEMP/onlangage"
+          grep -F 'versionCode 46' app/build.gradle
+          grep -F "versionName '46.0'" app/build.gradle
+          grep -F 'android:icon="@mipmap/onlangage_launcher"' app/src/main/AndroidManifest.xml
+          grep -F 'android:roundIcon="@mipmap/onlangage_launcher_round"' app/src/main/AndroidManifest.xml
+          test -s app/src/main/res/mipmap-anydpi-v26/onlangage_launcher.xml
+          test -s app/src/main/res/drawable-nodpi/onlangage_launcher_foreground.png
+      - name: Check application files
+        working-directory: ${{ runner.temp }}/onlangage
+        run: |
+          test -s app/src/main/assets/index.html
+          test -s app/src/main/AndroidManifest.xml
+          test -s app/src/main/java/com/onlangage/app/MainActivity.java
+          echo "6be00e4fedf49a5957f83659ad3f76d483abdfcbd04e34a8d659f89c94c68590  app/src/main/assets/index.html" | sha256sum -c -
+      - name: Install Android SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDK" ]; then
+            SDK="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)"
+          fi
+          test -x "$SDK"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDK" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDK" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;36.0.0"
+      - name: Build and verify signed release
+        working-directory: ${{ runner.temp }}/onlangage
+        env:
+          KEYSTORE_B64: ${{ secrets.ON_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ON_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ON_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ON_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_B64:?Missing ON_KEYSTORE_BASE64}" "${KEYSTORE_PASSWORD:?Missing ON_KEYSTORE_PASSWORD}" "${KEY_ALIAS:?Missing ON_KEY_ALIAS}" "${KEY_PASSWORD:?Missing ON_KEY_PASSWORD}"
+          KEY="$RUNNER_TEMP/on-langage-release.jks"
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEY"
+          chmod 600 "$KEY"
+          gradle :app:bundleRelease --stacktrace -PON_KEYSTORE_FILE="$KEY" -PON_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" -PON_KEY_ALIAS="$KEY_ALIAS" -PON_KEY_PASSWORD="$KEY_PASSWORD"
+          test -s app/build/outputs/bundle/release/app-release.aab
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | tee "$RUNNER_TEMP/signature.txt"
+          grep -F 'jar verified' "$RUNNER_TEMP/signature.txt"
+          keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep -F "1E:57:B4:1B:25:C9:38:E1:EC:AF:54:68:3A:80:37:4E:86:D4:8C:EC:F3:A7:A7:4C:BC:76:2C:04:AF:6D:A6:E2"
+      - name: Save signed V46 AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: ON-LANGAGE-V46-AAB-LOGO
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/onlangage/app/build/outputs/bundle/release/*.aab
