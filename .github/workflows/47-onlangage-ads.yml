@@ -1,0 +1,83 @@
+name: ON-LANGAGE V47 LOGO PDF SIGNATURE TRADUCTION ADMOB
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Verify and extract V47
+        shell: bash
+        run: |
+          echo "621cc13b5ce8b9195ccf36be222e669a10421837dad502dd05812b5069bd1fe6  47_ON_LANGAGE_FINAL_LOGO_PDF_SIGNATURE_TRADUCTION_ADMOB.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/onlangage"
+          unzip -q 47_ON_LANGAGE_FINAL_LOGO_PDF_SIGNATURE_TRADUCTION_ADMOB.zip -d "$RUNNER_TEMP/onlangage"
+          test -s "$RUNNER_TEMP/onlangage/app/build.gradle"
+          grep -F 'versionCode 47' "$RUNNER_TEMP/onlangage/app/build.gradle"
+
+      - name: Install Android SDK
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDK" ]; then
+            SDK="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)"
+          fi
+          test -x "$SDK"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDK" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDK" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Generate APK
+        working-directory: ${{ runner.temp }}/onlangage
+        run: gradle :app:assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 47-ON-LANGAGE-APK-TEST
+          if-no-files-found: error
+          path: ${{ runner.temp }}/onlangage/app/build/outputs/apk/debug/*.apk
+
+      - name: Generate signed AAB
+        working-directory: ${{ runner.temp }}/onlangage
+        env:
+          KEYSTORE: ${{ secrets.ON_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ON_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ON_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ON_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -eu
+          : "${KEYSTORE:?Missing keystore}"
+          : "${STORE_PASSWORD:?Missing store password}"
+          : "${KEY_ALIAS:?Missing alias}"
+          : "${KEY_PASSWORD:?Missing key password}"
+          KEY="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$KEY"
+          chmod 600 "$KEY"
+          gradle :app:bundleRelease --stacktrace \
+            -PON_KEYSTORE_FILE="$KEY" \
+            -PON_KEYSTORE_PASSWORD="$STORE_PASSWORD" \
+            -PON_KEY_ALIAS="$KEY_ALIAS" \
+            -PON_KEY_PASSWORD="$KEY_PASSWORD"
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 47-ON-LANGAGE-AAB-PLAY
+          if-no-files-found: error
+          path: ${{ runner.temp }}/onlangage/app/build/outputs/bundle/release/*.aab
