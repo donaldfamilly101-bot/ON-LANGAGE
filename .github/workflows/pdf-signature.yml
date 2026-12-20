@@ -26,16 +26,27 @@ jobs:
           test -f "$RUNNER_TEMP/onlangage/app/build.gradle"
 
       - name: Install Android SDK
+        shell: bash
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDK" ]; then
+            SDK="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)"
+          fi
+          test -x "$SDK"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDK" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDK" --sdk_root="$SDK_ROOT" --install "platforms;android-36" "build-tools;36.0.0"
 
       - name: Generate APK
         working-directory: ${{ runner.temp }}/onlangage
-        run: gradle :app:assembleDebug
+        run: gradle :app:assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: ON-LANGAGE-V45-APK
+          if-no-files-found: error
           path: ${{ runner.temp }}/onlangage/app/build/outputs/apk/debug/*.apk
 
       - name: Generate signed AAB
@@ -45,23 +56,30 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ON_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ON_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ON_KEY_PASSWORD }}
+        shell: bash
         run: |
           set -eu
           : "${KEYSTORE:?Missing keystore}"
           : "${STORE_PASSWORD:?Missing store password}"
           : "${KEY_ALIAS:?Missing alias}"
           : "${KEY_PASSWORD:?Missing key password}"
+
           KEY="$RUNNER_TEMP/release.jks"
           trap 'rm -f "$KEY"' EXIT
+
           printf '%s' "$KEYSTORE" | base64 -d > "$KEY"
           chmod 600 "$KEY"
-          gradle :app:bundleRelease \
+
+          gradle :app:bundleRelease --stacktrace \
             -PON_KEYSTORE_FILE="$KEY" \
             -PON_KEYSTORE_PASSWORD="$STORE_PASSWORD" \
             -PON_KEY_ALIAS="$KEY_ALIAS" \
             -PON_KEY_PASSWORD="$KEY_PASSWORD"
 
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+
       - uses: actions/upload-artifact@v4
         with:
           name: ON-LANGAGE-V45-AAB
+          if-no-files-found: error
           path: ${{ runner.temp }}/onlangage/app/build/outputs/bundle/release/*.aab
